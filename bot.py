@@ -7,8 +7,14 @@ import re
 import threading
 import time
 
+import socket
+
 import requests
-from flask import Flask, abort, request
+import urllib3.util.connection as _urllib3_conn
+from flask import Flask, jsonify, request
+
+# Render's outbound IPv6 to Telegram can hang; force IPv4.
+_urllib3_conn.allowed_gai_family = lambda: socket.AF_INET
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("bot")
@@ -127,18 +133,27 @@ def tg(method, **payload):
         log.exception("Telegram %s error: %s", method, e)
 
 
+_outbox = threading.local()
+
+
 def send(chat_id, text, **extra):
-    # Telegram limit is 4096 chars; split on blank lines.
+    """Queue reply messages; the webhook returns the first one inline, the rest go out in background."""
+    box = getattr(_outbox, "msgs", None)
+    msgs = []
     chunk = ""
-    for part in text.split("\n\n"):
-        if len(chunk) + len(part) + 2 > 3900:
-            tg("sendMessage", chat_id=chat_id, text=chunk, parse_mode="HTML",
-               disable_web_page_preview=True, **extra)
+    for part in text.split("\n\n"):  # Telegram limit is 4096 chars
+        if chunk and len(chunk) + len(part) + 2 > 3900:
+            msgs.append(chunk)
             chunk = ""
         chunk = f"{chunk}\n\n{part}" if chunk else part
     if chunk:
-        tg("sendMessage", chat_id=chat_id, text=chunk, parse_mode="HTML",
-           disable_web_page_preview=True, **extra)
+        msgs.append(chunk)
+    for m in msgs:
+        payload = dict(chat_id=chat_id, text=m, parse_mode="HTML", disable_web_page_preview=True, **extra)
+        if box is not None:
+            box.append(payload)
+        else:
+            tg("sendMessage", **payload)
 
 
 def handle_text(chat_id, text):
@@ -181,12 +196,21 @@ def handle_text(chat_id, text):
 def webhook():
     upd = request.get_json(silent=True) or {}
     msg = upd.get("message") or upd.get("edited_message")
+    _outbox.msgs = []
     if msg and msg.get("text"):
         try:
+            log.info("msg from %s: %s", msg["chat"].get("id"), msg["text"][:80])
             handle_text(msg["chat"]["id"], msg["text"])
         except Exception:
             log.exception("handler error")
-    return "ok"
+    msgs, _outbox.msgs = _outbox.msgs, None
+    if not msgs:
+        return "ok"
+    if len(msgs) > 1:
+        rest = msgs[1:]
+        threading.Thread(target=lambda: [tg("sendMessage", **m) for m in rest], daemon=True).start()
+    # Reply inline in the webhook response: no outbound call needed.
+    return jsonify(method="sendMessage", **msgs[0])
 
 
 @app.get("/")
@@ -199,7 +223,7 @@ def set_webhook():
         log.warning("No PUBLIC_URL / RENDER_EXTERNAL_URL; webhook not set")
         return
     url = f"{PUBLIC_URL.rstrip('/')}/webhook/{WEBHOOK_SECRET}"
-    r = tg("setWebhook", url=url, allowed_updates=["message", "edited_message"], drop_pending_updates=False)
+    r = tg("setWebhook", url=url, allowed_updates=["message", "edited_message"], drop_pending_updates=True)
     tg("setMyCommands", commands=[
         {"command": "start", "description": "How to search prices"},
         {"command": "brands", "description": "List all brands"},
@@ -208,7 +232,7 @@ def set_webhook():
     log.info("setWebhook -> %s", r.text if r is not None else "error")
 
 
-set_webhook()
+threading.Thread(target=set_webhook, daemon=True).start()
 threading.Thread(target=load_rows, daemon=True).start()
 
 if __name__ == "__main__":
