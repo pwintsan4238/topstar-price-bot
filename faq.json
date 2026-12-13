@@ -2,16 +2,35 @@
   {
     "q": "ငွေပေးချေမှု ဘယ်လိုရှိလဲ?",
     "a": "COD၊ KBZPay၊ WavePay၊ AYA Pay၊ CB Pay နဲ့ အရစ်ကျ (installment) ရပါတယ်။",
-    "keywords": ["payment", "kbz", "wave", "aya", "cb pay", "ငွေပေး", "ငွေချေ"]
+    "keywords": [
+      "payment",
+      "kbz",
+      "wave",
+      "aya",
+      "cb pay",
+      "ငွေပေး",
+      "ငွေချေ"
+    ]
   },
   {
     "q": "ပို့ဆောင်ခ ဘယ်လောက်လဲ?",
     "a": "ပို့ဆောင်ခကို ဒေသအလိုက် တွက်ပါတယ်။ ၁,၀၀၀,၀၀၀ ကျပ်အထက် မှာရင် ပို့ဆောင်ခ အခမဲ့ပါ။",
-    "keywords": ["delivery", "shipping", "ပို့ဆောင်ခ", "ပို့ခ"]
+    "keywords": [
+      "delivery",
+      "shipping",
+      "ပို့ဆောင်ခ",
+      "ပို့ခ"
+    ]
   },
   {
     "q": "Promo code ရှိလား?",
     "a": "WELCOME5 နဲ့ PHONE10 code တွေ သုံးနိုင်ပါတယ်။ Checkout မှာ ထည့်ပေးပါ။",
-    "keywords": ["promo", "discount", "code", "ဒစ်စကောင့်", "လျှော့"]
+    "keywords": [
+      "promo",
+      "discount",
+      "code",
+      "ဒစ်စကောင့်",
+      "လျှော့"
+    ]
   }
 ]
