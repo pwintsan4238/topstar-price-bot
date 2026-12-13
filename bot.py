@@ -6,13 +6,21 @@ set env vars:  BOT_TOKEN, WEBAPP_URL (https URL of webapp/index.html), ADMIN_CHA
 python bot.py
 """
 import json
+import logging
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from telegram import KeyboardButton, ReplyKeyboardMarkup, Update, WebAppInfo
-from telegram.ext import (Application, CommandHandler, ContextTypes,
-                          MessageHandler, filters)
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
+                      ReplyKeyboardMarkup, Update, WebAppInfo)
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
+                          ContextTypes, MessageHandler, filters)
+
+logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs URLs that contain the bot token
+log = logging.getLogger("shopbot")
+
+FAQ_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "faq.json")
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 WEBAPP_URL = os.environ["WEBAPP_URL"]
@@ -40,6 +48,56 @@ def start_health_server():
         return
     server = HTTPServer(("0.0.0.0", port), _Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def load_faq() -> list:
+    try:
+        with open(FAQ_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:  # missing or broken file must never stop the bot
+        log.warning("faq.json not loaded: %s", e)
+        return []
+
+
+def find_faq(text: str):
+    """Return the first FAQ entry whose keyword appears in the customer's message."""
+    t = text.lower()
+    for item in load_faq():
+        if any(k.lower() in t for k in item.get("keywords", [])):
+            return item
+    return None
+
+
+async def faq_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    faq = load_faq()
+    if not faq:
+        await update.message.reply_text("FAQ မရှိသေးပါ။")
+        return
+    buttons = [[InlineKeyboardButton(item["q"], callback_data=f"faq:{i}")] for i, item in enumerate(faq)]
+    await update.message.reply_text("မေးလေ့ရှိသော မေးခွန်းများ 👇", reply_markup=InlineKeyboardMarkup(buttons))
+
+
+async def faq_answer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    faq = load_faq()
+    try:
+        item = faq[int(q.data.split(":")[1])]
+    except (IndexError, ValueError):
+        return
+    await q.message.reply_text(f"❓ {item['q']}\n\n{item['a']}")
+
+
+async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    item = find_faq(update.message.text or "")
+    if item:
+        await update.message.reply_text(item["a"])
+    else:
+        await update.message.reply_text("မေးခွန်းများကြည့်ရန် /faq ကို နှိပ်ပါ။ ဈေးဝယ်ရန် /start ကို နှိပ်ပါ။")
+
+
+async def my_id(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"Your chat ID: {update.effective_chat.id}")
 
 
 def ks(n: int) -> str:
@@ -93,7 +151,12 @@ def main():
     start_health_server()
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("faq", faq_menu))
+    app.add_handler(CommandHandler("id", my_id))
+    app.add_handler(CallbackQueryHandler(faq_answer, pattern=r"^faq:"))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, on_order))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    log.info("Bot starting (polling)")
     app.run_polling(drop_pending_updates=False)
 
 
