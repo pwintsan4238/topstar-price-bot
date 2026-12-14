@@ -222,3 +222,71 @@ def test_real_sdk_request_and_response_shapes(botmod, net, ai_on, monkeypatch):
     tr = second["messages"][-1]["content"][0]
     assert tr["type"] == "tool_result" and tr["tool_use_id"] == "toolu_1" and "350000" in tr["content"]
     assert "300000" not in tr["content"] and "300,000" not in tr["content"]
+
+
+def test_gemini_adapter_tool_loop(botmod, net, ai_on, monkeypatch, tmp_path):
+    """Gemini provider: request translation + tool loop using a fake Google endpoint."""
+    from ai import agent, gemini, settings
+    monkeypatch.setenv("AI_DB_PATH", str(tmp_path / "ai.db"))
+    monkeypatch.setenv("AI_MOCK", "false")
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    seen = []
+
+    class R:
+        status_code = 200
+        text = ""
+
+        def __init__(self, j):
+            self._j = j
+
+        def json(self):
+            return self._j
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.append((url, json, headers))
+        if len(seen) == 1:
+            return R({"candidates": [{"content": {"parts": [{"functionCall": {"name": "search_products", "args": {"query": "Note 14"}}}]}}]})
+        return R({"candidates": [{"content": {"parts": [{"text": "Note 14 5G — 350,000 Ks"}]}, "finishReason": "STOP"}]})
+
+    monkeypatch.setattr(gemini.requests, "post", fake_post)
+    from ai import memory as mem
+    mem.reset_for_tests()
+    out = agent.respond(CUST, "Note 14 price?")
+    assert out == "Note 14 5G — 350,000 Ks"
+    url, body, headers = seen[0]
+    assert "gemini-2.5-flash" in url and headers["x-goog-api-key"] == "fake-key"
+    decls = body["tools"][0]["functionDeclarations"]
+    names = {d["name"] for d in decls}
+    assert {"search_products", "submit_order", "out_of_scope"} <= names
+    sp = next(d for d in decls if d["name"] == "search_products")
+    assert sp["parameters"]["type"] == "OBJECT" and sp["parameters"]["properties"]["max_price"]["type"] == "INTEGER"
+    assert "parameters" not in next(d for d in decls if d["name"] == "out_of_scope")  # empty schema omitted
+    assert "NEVER invent" in body["systemInstruction"]["parts"][0]["text"]
+    second = seen[1][1]["contents"]
+    fr = second[-1]["parts"][0]["functionResponse"]
+    assert fr["name"] == "search_products" and "350000" in json.dumps(fr["response"]) and "300000" not in json.dumps(fr["response"])
+
+
+def test_setgemini_command_saves_key_and_switches(client, net, ai_on, monkeypatch, tmp_path):
+    from ai import gemini, settings
+    monkeypatch.setenv("AI_DB_PATH", str(tmp_path / "ai.db"))
+    from ai import memory as mem
+    mem.reset_for_tests()
+
+    class R:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}
+    monkeypatch.setattr(gemini.requests, "post", lambda url, *a, **k: R() if "generativelanguage" in url else net.post(url, *a, **k))
+    post(client, update_text(ADMIN, "/setgemini AIzaFAKEKEY123"))
+    st = settings.load(str(tmp_path / "ai.db"))
+    assert st["gemini_key"] == "AIzaFAKEKEY123" and st["provider"] == "gemini"
+    assert oct(os.stat(str(tmp_path / "ai_settings.json")).st_mode)[-3:] == "600"
+    assert any("working" in p["text"] for p in net.sent() if p.get("chat_id") == ADMIN)
+    from ai.deps import cfg
+    assert cfg().provider == "gemini" and not cfg().mock
+    post(client, update_text(CUST, "/setgemini hacked"))  # non-admin: ignored
+    assert settings.load(str(tmp_path / "ai.db"))["gemini_key"] == "AIzaFAKEKEY123"

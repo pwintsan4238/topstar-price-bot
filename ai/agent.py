@@ -21,6 +21,9 @@ def get_client():
     if c.mock:
         from .mock import MockClaude
         return MockClaude()
+    if c.provider == "gemini":
+        from .gemini import GeminiClient
+        return GeminiClient()
     if _client is None:
         import anthropic
         _client = anthropic.Anthropic(api_key=c.api_key, timeout=40.0, max_retries=1)
@@ -59,7 +62,7 @@ def _alert_admin(err):
     admin = cfg().admin_id
     if admin and time.time() - _last_alert > 3600:
         _last_alert = time.time()
-        B.tg("sendMessage", chat_id=admin, text=f"⚠️ AI unavailable ({err}). Customers are getting the normal price-search replies. Check the Anthropic key/credit.")
+        B.tg("sendMessage", chat_id=admin, text=f"⚠️ AI unavailable ({err}). Customers are getting the normal price-search replies. Check the AI key / quota (see /aistatus).")
 
 
 def respond(chat_id, user_text):

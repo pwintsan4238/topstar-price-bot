@@ -38,3 +38,6 @@ Admin chat (`ADMIN_CHAT_ID`): `/reply <id> <text>`, `/resume <id>`, `/handoffs`,
 Admin uploads: send a PDF/Word/Excel/txt file to index it; caption `catalog <name>` to make a PDF the customer catalog; send a photo with caption `photo <No>` to set a product photo.
 
 Tests: `python3 -m pytest tests -q`
+
+### Free Gemini option
+Set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` (free key: https://aistudio.google.com/apikey), or from the admin Telegram chat send `/setgemini <key>` (saved in `data/ai_settings.json`, mode 600). Switch any time with `/aimode claude|gemini|mock`.

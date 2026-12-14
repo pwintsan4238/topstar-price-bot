@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import memory as mem
+from . import settings
 from .deps import B, cfg, configure
 from .scope import BUSY_REPLY, HANDOFF_ACK
 
@@ -20,7 +21,7 @@ _bypass = threading.local()
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="ai")
 _chat_locks = {}
 _hits = {}
-ADMIN_CMDS = {"/reply", "/resume", "/handoffs", "/aistatus", "/docs", "/deldoc", "/forget"}
+ADMIN_CMDS = {"/reply", "/resume", "/handoffs", "/aistatus", "/docs", "/deldoc", "/forget", "/setgemini", "/aimode"}
 
 __all__ = ["configure", "intercept", "handle_media"]
 
@@ -93,11 +94,23 @@ def _admin_command(chat_id, cmd, text):
     elif cmd == "/forget" and arg.lstrip("-").isdigit():
         mem.forget_chat(int(arg))
         _say(chat_id, f"Deleted saved conversation for {arg}.")
+    elif cmd == "/setgemini" and arg:
+        settings.save(cfg().db_path, gemini_key=arg.strip(), provider="gemini")
+        try:
+            from .gemini import GeminiClient
+            r = GeminiClient().messages.create(max_tokens=16, messages=[{"role": "user", "content": "Say OK"}])
+            _say(chat_id, "✅ Gemini key saved and working. AI mode = gemini.\n⚠️ Please DELETE your message containing the key from this chat now.")
+        except Exception as e:
+            _say(chat_id, f"⚠️ Key saved but the test call failed: {B.esc(str(e)[:200])}\nCheck the key, then send /setgemini again. Delete your key message from this chat.")
+    elif cmd == "/aimode" and arg in ("claude", "gemini", "mock"):
+        settings.save(cfg().db_path, provider=arg)
+        _say(chat_id, f"✅ AI mode = {arg}")
     elif cmd == "/aistatus":
-        _say(chat_id, f"AI on · model {cfg().model} · {'MOCK' if cfg().mock else 'live'} · docs {len(mem.list_docs())} · "
+        c = cfg()
+        _say(chat_id, f"AI on · provider {c.provider} · model {c.gemini_model if c.provider == 'gemini' else c.model} · docs {len(mem.list_docs())} · "
                         f"handoffs {len(mem.handoffs())} · testers {sorted(cfg().test_ids) or 'everyone'}")
     else:
-        _say(chat_id, "Admin commands: /reply <id> <text> · /resume <id> · /handoffs · /docs · /deldoc <name> · /forget <id> · /aistatus")
+        _say(chat_id, "Admin commands: /reply <id> <text> · /resume <id> · /handoffs · /docs · /deldoc <name> · /forget <id> · /setgemini <key> · /aimode claude|gemini|mock · /aistatus")
 
 
 def handle_media(msg):
