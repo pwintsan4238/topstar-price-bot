@@ -281,9 +281,8 @@ def handle_text(chat_id, text):
          (f"\n\n📞 {esc(CONTACT_TEXT)}" if CONTACT_TEXT else ""))
 
 
-@app.post(f"/webhook/{WEBHOOK_SECRET}")
-def webhook():
-    upd = request.get_json(silent=True) or {}
+def process_update(upd: dict) -> list:
+    """Handle one Telegram update and return the reply payloads it produced."""
     msg = upd.get("message") or upd.get("edited_message")
     cq = upd.get("callback_query")
     _outbox.msgs = []
@@ -308,6 +307,12 @@ def webhook():
     except Exception:
         log.exception("handler error")
     msgs, _outbox.msgs = _outbox.msgs, None
+    return msgs
+
+
+@app.post(f"/webhook/{WEBHOOK_SECRET}")
+def webhook():
+    msgs = process_update(request.get_json(silent=True) or {})
     if not msgs:
         return "ok"
     if len(msgs) > 1:
@@ -329,21 +334,57 @@ def set_webhook():
         return
     url = f"{PUBLIC_URL.rstrip('/')}/webhook/{WEBHOOK_SECRET}"
     r = tg("setWebhook", url=url, allowed_updates=["message", "edited_message", "callback_query"], drop_pending_updates=True)
+    set_commands()
+    log.info("setWebhook -> %s", r.text if r is not None else "error")
+
+
+def set_commands():
     tg("setMyCommands", commands=[
         {"command": "start", "description": "How to search prices"},
         {"command": "brands", "description": "List all brands"},
         {"command": "faq", "description": "Frequently asked questions"},
         {"command": "help", "description": "Help"},
     ])
-    log.info("setWebhook -> %s", r.text if r is not None else "error")
 
 
 ai.configure(load_rows=load_rows, search=search, brands=brands, load_faq=load_faq, tg=tg, send=send, esc=esc,
              handle_order=handle_order, handle_text=handle_text, csv_url=CSV_URL, api=API, bot_token=BOT_TOKEN,
              contact_text=CONTACT_TEXT)
 
-threading.Thread(target=set_webhook, daemon=True).start()
-threading.Thread(target=load_rows, daemon=True).start()
+
+def run_polling():
+    """Long-polling mode for a VPS: no domain, HTTPS or open port needed."""
+    tg("deleteWebhook", drop_pending_updates=False)
+    set_commands()
+    load_rows()
+    log.info("Polling Telegram for updates")
+    offset = None
+    while True:
+        try:
+            r = requests.post(f"{API}/getUpdates", json=dict(
+                offset=offset, timeout=50, allowed_updates=["message", "edited_message", "callback_query"]), timeout=60)
+            data = r.json()
+            if not data.get("ok"):
+                log.warning("getUpdates failed: %s", r.text[:300])
+                time.sleep(5)
+                continue
+            for upd in data["result"]:
+                offset = upd["update_id"] + 1
+                for m in process_update(upd):
+                    tg("sendMessage", **m)
+        except Exception as e:
+            log.warning("polling error: %s", e)
+            time.sleep(5)
+
+
+POLLING = os.environ.get("MODE", "").lower() == "polling"
+
+if not POLLING:
+    threading.Thread(target=set_webhook, daemon=True).start()
+    threading.Thread(target=load_rows, daemon=True).start()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
+    if POLLING:
+        run_polling()
+    else:
+        app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
