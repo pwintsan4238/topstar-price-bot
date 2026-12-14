@@ -58,7 +58,10 @@ def _contents(messages):
                 parts.append({"text": b["text"]})
             elif t == "tool_use":
                 names[b["id"]] = b["name"]
-                parts.append({"functionCall": {"name": b["name"], "args": b.get("input") or {}}})
+                part = {"functionCall": {"name": b["name"], "args": b.get("input") or {}}}
+                if b.get("_sig"):
+                    part["thoughtSignature"] = b["_sig"]
+                parts.append(part)
             elif t == "tool_result":
                 try:
                     resp = json.loads(b["content"])
@@ -90,7 +93,7 @@ class _Messages:
         r = requests.post(URL.format(model=c.gemini_model), json=body, timeout=40,
                           headers={"x-goog-api-key": c.gemini_key, "content-type": "application/json"})
         if r.status_code != 200:
-            raise RuntimeError(f"Gemini HTTP {r.status_code}: {r.text[:200]}")
+            raise RuntimeError(f"Gemini HTTP {r.status_code}: {" ".join(r.text.split())[:400]}")
         data = r.json()
         cand = (data.get("candidates") or [{}])[0]
         blocks = []
@@ -99,8 +102,8 @@ class _Messages:
                 blocks.append(SimpleNamespace(type="text", text=p["text"]))
             elif "functionCall" in p:
                 fc = p["functionCall"]
-                blocks.append(SimpleNamespace(type="tool_use", id="gem_" + uuid.uuid4().hex[:12],
-                                              name=fc["name"], input=fc.get("args") or {}))
+                blocks.append(SimpleNamespace(type="tool_use", id="gem_" + uuid.uuid4().hex[:12], name=fc["name"],
+                                              input=fc.get("args") or {}, sig=p.get("thoughtSignature") or p.get("thought_signature")))
         if not blocks and cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
             raise RuntimeError("Gemini blocked the answer")
         return SimpleNamespace(content=blocks, stop_reason="tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn")

@@ -246,7 +246,7 @@ def test_gemini_adapter_tool_loop(botmod, net, ai_on, monkeypatch, tmp_path):
     def fake_post(url, json=None, headers=None, timeout=None):
         seen.append((url, json, headers))
         if len(seen) == 1:
-            return R({"candidates": [{"content": {"parts": [{"functionCall": {"name": "search_products", "args": {"query": "Note 14"}}}]}}]})
+            return R({"candidates": [{"content": {"parts": [{"functionCall": {"name": "search_products", "args": {"query": "Note 14"}}, "thoughtSignature": "SIG123"}]}}]})
         return R({"candidates": [{"content": {"parts": [{"text": "Note 14 5G — 350,000 Ks"}]}, "finishReason": "STOP"}]})
 
     monkeypatch.setattr(gemini.requests, "post", fake_post)
@@ -264,6 +264,7 @@ def test_gemini_adapter_tool_loop(botmod, net, ai_on, monkeypatch, tmp_path):
     assert "parameters" not in next(d for d in decls if d["name"] == "out_of_scope")  # empty schema omitted
     assert "NEVER invent" in body["systemInstruction"]["parts"][0]["text"]
     second = seen[1][1]["contents"]
+    assert second[-2]["parts"][0]["thoughtSignature"] == "SIG123"   # echoed back (Gemini requires it)
     fr = second[-1]["parts"][0]["functionResponse"]
     assert fr["name"] == "search_products" and "350000" in json.dumps(fr["response"]) and "300000" not in json.dumps(fr["response"])
 

@@ -48,7 +48,10 @@ def _blocks(content):
         if b.type == "text":
             res.append({"type": "text", "text": b.text})
         elif b.type == "tool_use":
-            res.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input})
+            blk = {"type": "tool_use", "id": b.id, "name": b.name, "input": b.input}
+            if getattr(b, "sig", None):  # Gemini: thought signature must be echoed back with the function call
+                blk["_sig"] = b.sig
+            res.append(blk)
     return res
 
 
