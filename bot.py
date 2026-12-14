@@ -14,6 +14,8 @@ import requests
 import urllib3.util.connection as _urllib3_conn
 from flask import Flask, jsonify, request
 
+import ai  # optional AI sales assistant (off unless AI_ENABLED=true)
+
 # Render's outbound IPv6 to Telegram can hang; force IPv4.
 _urllib3_conn.allowed_gai_family = lambda: socket.AF_INET
 
@@ -212,7 +214,7 @@ def handle_order(msg):
         for i in order.get("items", [])
     )
     discount = f"Promo {esc(str(order.get('promo', '')))}: -{ks(order['discount'])}\n" if order.get("discount") else ""
-    delivery = ks(order["delivery"]) if order.get("delivery") else "အခမဲ့"
+    delivery = ks(order["delivery"]) if order.get("delivery") else order.get("delivery_text", "အခမဲ့")
     text = (
         f"🧾 Order #{esc(str(order.get('id', '')))}\n\n{lines}\n\n"
         f"ပစ္စည်းတန်ဖိုး: {ks(order.get('subtotal', 0))}\n{discount}"
@@ -252,6 +254,8 @@ def handle_text(chat_id, text):
     if cmd == "/reload":
         n = len(load_rows(force=True))
         send(chat_id, f"🔄 Reloaded {n} items from the price list.")
+        return
+    if ai.intercept(chat_id, t, cmd):  # AI layer (no-op unless AI_ENABLED=true)
         return
     if cmd:
         t = t[len(t.split()[0]):].strip()
@@ -296,6 +300,8 @@ def webhook():
         elif msg and msg.get("web_app_data"):
             log.info("order from %s", msg["chat"].get("id"))
             handle_order(msg)
+        elif msg and (msg.get("document") or msg.get("photo")):
+            ai.handle_media(msg)  # admin knowledge-base / catalog / photo uploads
         elif msg and msg.get("text"):
             log.info("msg from %s: %s", msg["chat"].get("id"), msg["text"][:80])
             handle_text(msg["chat"]["id"], msg["text"])
@@ -331,6 +337,10 @@ def set_webhook():
     ])
     log.info("setWebhook -> %s", r.text if r is not None else "error")
 
+
+ai.configure(load_rows=load_rows, search=search, brands=brands, load_faq=load_faq, tg=tg, send=send, esc=esc,
+             handle_order=handle_order, handle_text=handle_text, csv_url=CSV_URL, api=API, bot_token=BOT_TOKEN,
+             contact_text=CONTACT_TEXT)
 
 threading.Thread(target=set_webhook, daemon=True).start()
 threading.Thread(target=load_rows, daemon=True).start()
