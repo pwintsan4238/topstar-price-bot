@@ -1,4 +1,4 @@
-"""Top Star Mobile price bot: Telegram webhook bot that answers price questions from a Google Sheet."""
+"""Something price bot: Telegram webhook bot that answers price questions from a Google Sheet."""
 import csv
 import io
 import json
@@ -120,7 +120,7 @@ def fmt_row(r, detail=False):
 
 
 WELCOME = (
-    "👋 <b>Top Star Mobile</b> price bot\n"
+    "👋 <b>Something</b> price bot\n"
     "ဖုန်းမော်ဒယ် (သို့) Brand နာမည်ကို ရိုက်ပို့ပါ။\n\n"
     "Type a phone model or brand to get the price, e.g.\n"
     "• <code>Note 14</code>\n• <code>17 C 8+256</code>\n• <code>Honor</code>\n\n"

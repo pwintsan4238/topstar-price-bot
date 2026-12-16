@@ -1,4 +1,4 @@
-"""AI sales assistant for Top Star Mobile. bot.py calls configure() once and intercept() from handle_text()."""
+"""AI sales assistant for Something. bot.py calls configure() once and intercept() from handle_text()."""
 import logging
 import os
 import tempfile

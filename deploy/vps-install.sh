@@ -22,7 +22,7 @@ ENV
 
 cat > /etc/systemd/system/topstar-bot.service <<UNIT
 [Unit]
-Description=Top Star Mobile Telegram bot
+Description=Something Telegram bot
 After=network-online.target
 Wants=network-online.target
 

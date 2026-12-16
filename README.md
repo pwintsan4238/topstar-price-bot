@@ -1,4 +1,4 @@
-# Top Star Mobile price bot
+# Something price bot
 
 Telegram bot that answers phone price questions from the shop's Google Sheet ("All Price List" tab).
 Customers type a model or brand (e.g. `Note 14`, `17 C 8+256`, `Honor`) and get retail price, warranty, colours and stock.

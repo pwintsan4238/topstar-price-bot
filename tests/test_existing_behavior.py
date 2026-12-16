@@ -11,7 +11,7 @@ def reply(client, text, chat=111):
 
 def test_start_and_help(client):
     t = reply(client, "/start")
-    assert "Top Star Mobile" in t and "/brands" in t and "Call 09-000" in t
+    assert "Something" in t and "/brands" in t and "Call 09-000" in t
     assert reply(client, "/help").startswith("👋")
 
 

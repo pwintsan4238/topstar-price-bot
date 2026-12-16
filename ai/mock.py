@@ -47,7 +47,7 @@ class _Messages:
             return _resp(_tool("remember_customer", budget_ks=int(m.group(1).replace(",", ""))),
                          _tool("search_products", max_price=int(m.group(1).replace(",", ""))))
         if t.strip() in ("hi", "hello", "hey", "မင်္ဂလာပါ"):
-            return _resp(_text("မင်္ဂလာပါရှင့်၊ Top Star Mobile မှ ကြိုဆိုပါတယ်။ ဘယ်လိုကူညီပေးရမလဲရှင့်?"))
+            return _resp(_text("မင်္ဂလာပါရှင့်၊ Something မှ ကြိုဆိုပါတယ်။ ဘယ်လိုကူညီပေးရမလဲရှင့်?"))
         if re.search(r"[a-z]*\d|redmi|note|honor|samsung|xiaomi|price|ဈေး", t):
             return _resp(_tool("search_products", query=re.sub(r"(?i)\b(price|ဈေး|how much|of)\b", "", last["content"]).strip()))
         return _resp(_text("ဘယ်လိုဖုန်းမျိုး ရှာနေတာလဲရှင့်? Budget ပြောပြပေးပါ။"))
